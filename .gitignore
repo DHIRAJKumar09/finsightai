@@ -1,0 +1,65 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# React and Node.js
+node_modules/
+dist/
+build/
+.vite/
+*.tsbuildinfo
+
+# Python and FastAPI
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# Java and Spring Boot
+target/
+*.class
+*.jar
+!**/.mvn/wrapper/maven-wrapper.jar
+
+# Testing and coverage
+coverage/
+htmlcov/
+.coverage
+playwright-report/
+test-results/
+playwright/.cache/
+
+# IDE configuration
+.idea/
+.vscode/
+*.iml
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Local database and private financial data
+*.sqlite
+*.sqlite3
+*.db
+postgres-data/
+redis-data/
+data/private/
+data/uploads/
+backups/
+
+# Office temporary files
+~$*

@@ -1,11 +1,22 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// https://vite.dev/config/
+const coreApiTarget =
+  process.env.CORE_API_URL ?? 'http://127.0.0.1:8080'
+
 export default defineConfig({
   devtools: {
-    // Remove this `apply` property to enable devtools for build as well
     apply: 'serve',
   },
+
   plugins: [react()],
+
+  server: {
+    proxy: {
+      '/api/v1': {
+        target: coreApiTarget,
+        changeOrigin: true,
+      },
+    },
+  },
 })

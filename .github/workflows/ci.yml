@@ -88,6 +88,13 @@ jobs:
       - name: Make Maven Wrapper executable
         run: chmod +x mvnw
 
+      - name: Generate temporary JWT secret
+        shell: bash
+        run: |
+          JWT_SECRET=$(openssl rand -base64 32)
+          echo "::add-mask::$JWT_SECRET"
+          echo "JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
+
       - name: Build and test Spring Boot
         run: ./mvnw -B clean verify
 
@@ -201,6 +208,13 @@ jobs:
           chmod +x mvnw
           ./mvnw -B package -DskipTests
 
+      - name: Generate temporary JWT secret
+        shell: bash
+        run: |
+          JWT_SECRET=$(openssl rand -base64 32)
+          echo "::add-mask::$JWT_SECRET"
+          echo "JWT_SECRET=$JWT_SECRET" >> "$GITHUB_ENV"
+
       - name: Start applications and run smoke tests
         shell: bash
         run: |
@@ -236,7 +250,7 @@ jobs:
           wait_for_service http://127.0.0.1:8000/api/v1/health
           wait_for_service http://127.0.0.1:5173
 
-          pnpm --filter @finsight/e2e run test:smoke
+          pnpm --filter @finsight/e2e exec playwright test --grep '@smoke|@auth' --workers=1
 
       - name: Upload Playwright report
         if: always()

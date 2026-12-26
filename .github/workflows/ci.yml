@@ -120,4 +120,141 @@ jobs:
       - name: Verify FastAPI application import
         run: python -c "from app.main import app; print(app.title)"
 
-        
+
+  playwright-smoke:
+    name: Playwright Smoke Tests
+    needs: [frontend, java-backend, python-backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: finsight_db
+          POSTGRES_USER: finsight_user
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U finsight_user -d finsight_db"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      POSTGRES_DB: finsight_db
+      POSTGRES_USER: finsight_user
+      POSTGRES_PASSWORD: ci_test_password
+      WEB_BASE_URL: http://127.0.0.1:5173
+      CORE_API_URL: http://127.0.0.1:8080
+      AI_API_URL: http://127.0.0.1:8000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Install pnpm
+        run: npm install -g pnpm@12.30.1
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python dependencies
+        run: python -m pip install -r apps/ai-service/requirements.txt
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @finsight/e2e exec playwright install --with-deps chromium
+
+      - name: Build frontend
+        run: pnpm --dir apps/web run build
+
+      - name: Build Spring Boot application
+        working-directory: apps/core-service
+        run: |
+          chmod +x mvnw
+          ./mvnw -B package -DskipTests
+
+      - name: Start applications and run smoke tests
+        shell: bash
+        run: |
+          mkdir -p ci-logs
+
+          java -jar apps/core-service/target/core-service-0.0.1-SNAPSHOT.jar > ci-logs/core-service.log 2>&1 &
+          CORE_PID=$!
+
+          (
+            cd apps/ai-service
+            exec python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+          ) > ci-logs/ai-service.log 2>&1 &
+          AI_PID=$!
+
+          pnpm --dir apps/web exec vite preview --host 127.0.0.1 --port 5173 --strictPort > ci-logs/web.log 2>&1 &
+          WEB_PID=$!
+
+          trap 'kill "$CORE_PID" "$AI_PID" "$WEB_PID" || true' EXIT
+
+          wait_for_service() {
+            for i in {1..60}; do
+              if curl --fail --silent --max-time 5 "$1" > /dev/null; then
+                echo "Service ready: $1"
+                return 0
+              fi
+              sleep 2
+            done
+            echo "Service failed to start: $1"
+            return 1
+          }
+
+          wait_for_service http://127.0.0.1:8080/actuator/health
+          wait_for_service http://127.0.0.1:8000/api/v1/health
+          wait_for_service http://127.0.0.1:5173
+
+          pnpm --filter @finsight/e2e run test:smoke
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            tests/e2e/playwright-report/
+            tests/e2e/test-results/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Upload application logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: application-logs
+          path: ci-logs/
+          retention-days: 7
+          if-no-files-found: warn
+
